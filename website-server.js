@@ -1,11 +1,12 @@
 const http = require('http');
 const { websiteServerPort } = require('./config');
-const { getWebsiteDetectionTrigger } = require('./store');
+const { getWebsiteDetectionTrigger, getWebsiteContentRules } = require('./store');
 const websiteDetectionTrigger = require('./website-detection-trigger');
 
 const LOOPBACK = '127.0.0.1';
 
 let server = null;
+let heartbeatHandler = null;
 let pendingCloseRequest = null;
 const closeTabWaiters = [];
 const CLOSE_TAB_LONG_POLL_MS = 60_000;
@@ -124,7 +125,11 @@ async function handleRequest(req, res) {
         address && typeof address === 'object' && address.port
           ? address.port
           : resolvePort();
-      sendJson(res, 200, { targets, port });
+      const content =
+        typeof getWebsiteContentRules === 'function'
+          ? getWebsiteContentRules()
+          : null;
+      sendJson(res, 200, { targets, port, content });
       return;
     }
 
@@ -143,6 +148,16 @@ async function handleRequest(req, res) {
         matchUrl,
         target || undefined
       );
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/heartbeat') {
+      const body = await readJsonBody(req);
+      heartbeatHandler?.({
+        incognitoAllowed: body.incognitoAllowed,
+        browser: typeof body.browser === 'string' ? body.browser.slice(0, 64) : null,
+      });
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -282,7 +297,12 @@ function requestCloseTab(hostname, target) {
   }
 }
 
+function setHeartbeatHandler(handler) {
+  heartbeatHandler = typeof handler === 'function' ? handler : null;
+}
+
 module.exports = {
+  setHeartbeatHandler,
   start,
   stop,
   requestCloseTab,

@@ -7,6 +7,23 @@ const {
 
 const FRICTION_COUNTDOWN_SEC = 30;
 
+function describeAction(kind, payload = {}) {
+  switch (kind) {
+    case 'quit':
+      return 'Quit Siren Guard';
+    case 'disable-trigger':
+      return payload.field === 'contentEnabled'
+        ? 'Turn off page-content scanning'
+        : 'Turn off a trigger';
+    case 'pause-monitoring':
+      return `Pause monitoring for ${Number(payload.minutes) || '?'} minutes`;
+    case 'disable-launch-at-login':
+      return 'Stop launching Siren Guard at login';
+    default:
+      return 'Confirm this action';
+  }
+}
+
 let frictionWindow = null;
 let pendingAction = null;
 let ipcRegistered = false;
@@ -21,7 +38,7 @@ function closeFrictionWindow() {
 function showFrictionWindow(action) {
   closeFrictionWindow();
 
-  frictionWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 420,
     height: 320,
     resizable: false,
@@ -36,13 +53,15 @@ function showFrictionWindow(action) {
       nodeIntegration: false,
     },
   });
+  frictionWindow = win;
 
-  frictionWindow.loadFile(path.join(__dirname, 'renderer', 'friction.html'));
-  frictionWindow.once('ready-to-show', () => {
-    if (frictionWindow && !frictionWindow.isDestroyed()) {
-      frictionWindow.show();
-      frictionWindow.webContents.send('friction:init', {
+  win.loadFile(path.join(__dirname, 'renderer', 'friction.html'));
+  win.once('ready-to-show', () => {
+    if (!win.isDestroyed()) {
+      win.show();
+      win.webContents.send('friction:init', {
         kind: action.kind,
+        title: describeAction(action.kind, action.payload),
         countdownSec: FRICTION_COUNTDOWN_SEC,
         phraseRequired: Boolean(getConfirmationPhrase()),
         confirmationPhrase: getConfirmationPhrase(),
@@ -50,7 +69,11 @@ function showFrictionWindow(action) {
     }
   });
 
-  frictionWindow.on('closed', () => {
+  win.on('closed', () => {
+    // A newer request may already own the gate; only clean up our own.
+    if (frictionWindow !== win) {
+      return;
+    }
     frictionWindow = null;
     if (pendingAction && pendingAction.resolve) {
       const resolve = pendingAction.resolve;
@@ -106,6 +129,12 @@ function registerFrictionIpc(executeAction) {
 }
 
 function requestFriction(kind, payload = {}) {
+  // A new request replaces any open gate; the old one resolves as cancelled.
+  if (pendingAction && pendingAction.resolve) {
+    const previous = pendingAction.resolve;
+    pendingAction = null;
+    previous(false);
+  }
   return new Promise((resolve) => {
     pendingAction = { kind, payload, resolve };
     showFrictionWindow({ kind, payload });
@@ -118,10 +147,23 @@ async function executeFrictionAction(action, helpers = {}) {
     app.quit();
     return;
   }
+  if (action.kind === 'pause-monitoring') {
+    const until = helpers.startPause?.(action.payload?.minutes);
+    if (until) {
+      helpers.onPauseStarted?.(until);
+    }
+    return;
+  }
+  if (action.kind === 'disable-launch-at-login') {
+    helpers.disableLaunchAtLogin?.();
+    return;
+  }
   if (action.kind === 'disable-trigger') {
     const triggerId = action.payload?.triggerId;
+    // Only these switches may be turned off through the gate.
+    const field = action.payload?.field === 'contentEnabled' ? 'contentEnabled' : 'enabled';
     if (triggerId && helpers.setTriggerById) {
-      helpers.setTriggerById(triggerId, { enabled: false });
+      helpers.setTriggerById(triggerId, { [field]: false });
       helpers.broadcastSettingsChanged?.();
     }
   }
@@ -132,4 +174,5 @@ module.exports = {
   requestFriction,
   executeFrictionAction,
   FRICTION_COUNTDOWN_SEC,
+  describeAction,
 };

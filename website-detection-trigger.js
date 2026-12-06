@@ -1,5 +1,9 @@
 const lockOrchestration = require('./lock-orchestration');
-const { getWebsiteDetectionTrigger, RE_ENTRY_BLOCK_SEC } = require('./store');
+const {
+  getWebsiteDetectionTrigger,
+  isMonitoringPaused,
+  RE_ENTRY_BLOCK_SEC,
+} = require('./store');
 const {
   createReEntryBlockRegistry,
   hostnameKey,
@@ -40,7 +44,11 @@ let weArmed = false;
 let matchedSinceMs = null;
 let matchedHostname = null;
 let matchedTarget = null;
+let matchedUrl = null;
 let armDelayTimer = null;
+// Site the browser reported while monitoring was paused. The extension only
+// reports changes, so we replay it when the pause ends.
+let pausedSite = null;
 
 function clearArmDelayTimer() {
   if (armDelayTimer) {
@@ -60,6 +68,7 @@ function resetMatchState() {
   matchedSinceMs = null;
   matchedHostname = null;
   matchedTarget = null;
+  matchedUrl = null;
   clearArmDelayTimer();
 }
 
@@ -86,6 +95,13 @@ function scheduleArm(delaySec) {
 
 function onSiteMatch(hostname, url, target) {
   const config = getWebsiteDetectionTrigger();
+  if (isMonitoringPaused()) {
+    pausedSite = { hostname, url, target };
+    resetMatchState();
+    cancelArmedState();
+    return;
+  }
+  pausedSite = null;
   if (!config || !config.enabled) {
     resetMatchState();
     cancelArmedState();
@@ -114,6 +130,7 @@ function onSiteMatch(hostname, url, target) {
   if (matchedSinceMs === null) {
     matchedHostname = hostname;
     matchedTarget = target;
+    matchedUrl = url;
     matchedSinceMs = Date.now();
     scheduleArm(delaySec);
     return;
@@ -121,11 +138,31 @@ function onSiteMatch(hostname, url, target) {
 
   matchedHostname = hostname;
   matchedTarget = target;
+  matchedUrl = url;
 }
 
 function onSiteLeave() {
+  pausedSite = null;
   resetMatchState();
   cancelArmedState();
+}
+
+function onPauseStarted() {
+  // Stop a pending arm and remember the open site so it re-triggers later.
+  if (matchedSinceMs !== null && matchedHostname) {
+    pausedSite = { hostname: matchedHostname, url: matchedUrl, target: matchedTarget };
+  }
+  resetMatchState();
+  cancelArmedState();
+}
+
+function onPauseEnded() {
+  if (!pausedSite || isMonitoringPaused()) {
+    return;
+  }
+  const { hostname, url, target } = pausedSite;
+  pausedSite = null;
+  onSiteMatch(hostname, url, target);
 }
 
 function start() {
@@ -133,6 +170,7 @@ function start() {
 }
 
 function stop() {
+  pausedSite = null;
   resetMatchState();
   cancelArmedState();
 }
@@ -142,6 +180,8 @@ module.exports = {
   stop,
   onSiteMatch,
   onSiteLeave,
+  onPauseStarted,
+  onPauseEnded,
   registerSiteBlock,
   isSiteBlocked,
 };

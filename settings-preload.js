@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('sirenGuardSettings', {
   requestFriction: (kind, payload) =>
     ipcRenderer.invoke('friction:request', { kind, payload }),
   uploadReminderMedia: (payload) => ipcRenderer.invoke('reminder:upload', payload),
+  getExtensionGuardStatus: () => ipcRenderer.invoke('extension-guard:status'),
   getReminderPreview: (filename) =>
     ipcRenderer.invoke('reminder:get-preview', filename),
 });

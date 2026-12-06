@@ -7,7 +7,7 @@ const {
   MIN_WATCH_SEC,
 } = require('./store');
 const reminderOverlay = require('./reminder-overlay');
-const { executeAppConsequence } = require('./app-consequence-action');
+const { executeAppConsequence, quitApp } = require('./app-consequence-action');
 const { executeWebsiteConsequence } = require('./website-consequence-action');
 const { executeIdleConsequence } = require('./idle-consequence-action');
 
@@ -84,6 +84,12 @@ async function runConsequence(triggerKind, context) {
   }
   if (triggerKind === 'website') {
     await executeWebsiteConsequence(context?.hostname, context?.target);
+    return;
+  }
+  if (triggerKind === 'extension-guard') {
+    // Quit only: no re-entry block, so the user can reopen the browser and
+    // turn the extension back on.
+    await quitApp(context?.app);
     return;
   }
   if (triggerKind === 'idle') {

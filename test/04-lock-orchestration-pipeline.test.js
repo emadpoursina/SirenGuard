@@ -33,6 +33,9 @@ beforeEach(async () => {
     executeAppConsequence: async (app) => {
       consequences.push({ kind: 'app', app });
     },
+    quitApp: async (app) => {
+      consequences.push({ kind: 'quit', app });
+    },
   }));
   mock.module('../website-consequence-action.js', () => ({
     executeWebsiteConsequence: async (hostname, target) => {
@@ -141,3 +144,12 @@ test('suppressCancel on automatic trigger completes pipeline', async () => {
   expect(consequences[0]).toEqual({ kind: 'website', hostname: 'x.com' });
 });
 
+
+test('extension-guard arm quits the browser without a re-entry block', async () => {
+  const browser = { name: 'Google Chrome', bundleId: 'com.google.Chrome' };
+  lock.arm({ triggerKind: 'extension-guard', context: { app: browser } });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(overlayShows.length).toBe(1);
+  expect(consequences).toEqual([{ kind: 'quit', app: browser }]);
+  expect(lock.isArmed()).toBe(false);
+});

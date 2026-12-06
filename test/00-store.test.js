@@ -57,7 +57,8 @@ test('getStorePath returns a non-empty string path', () => {
 test('defaultTriggersArray returns all triggers with required fields', () => {
   const arr = store.defaultTriggersArray();
   expect(Array.isArray(arr)).toBe(true);
-  expect(arr.length).toBe(3);
+  expect(arr.length).toBe(4);
+  expect(arr.find((t) => t.id === 'extension-guard')).toBeDefined();
   const idle = arr.find((t) => t.id === 'idle');
   const appDetection = arr.find((t) => t.id === 'app-detection');
   const websiteDetection = arr.find((t) => t.id === 'website-detection');
@@ -147,7 +148,7 @@ test('updateSettings merges triggers: updates existing by id, appends new', () =
     ],
   });
   const result = store.getTriggerConfig();
-  expect(result.length).toBe(4);
+  expect(result.length).toBe(5);
   const idle = result.find((t) => t.id === 'idle');
   expect(idle.enabled).toBe(true);
   expect(idle.thresholdSec).toBe(99);
@@ -192,12 +193,51 @@ test('migrateTriggersSchema appends website-detection when missing from array', 
   ]);
   store.migrateTriggersSchema();
   const triggers = store.getTriggerConfig();
-  expect(triggers.length).toBe(3);
+  expect(triggers.length).toBe(4);
   const website = triggers.find((t) => t.id === 'website-detection');
   expect(website).toBeDefined();
   expect(website.targets).toEqual([]);
+  expect(triggers.find((t) => t.id === 'extension-guard').enabled).toBe(false);
   store.migrateTriggersSchema();
-  expect(store.getTriggerConfig().length).toBe(3);
+  expect(store.getTriggerConfig().length).toBe(4);
+});
+
+test('migrateTriggersSchema adds content rules to an older website-detection entry', () => {
+  store.setTriggerConfig([
+    { id: 'idle', name: 'Idle-timer', enabled: false, thresholdSec: 300 },
+    {
+      id: 'website-detection',
+      name: 'Website-detection',
+      enabled: true,
+      delaySec: 10,
+      targets: ['x.com'],
+    },
+    { id: 'extension-guard', name: 'Extension-guard', enabled: false },
+  ]);
+  store.migrateTriggersSchema();
+  const website = store.getWebsiteDetectionTrigger();
+  expect(website.targets).toEqual(['x.com']);
+  expect(website.contentEnabled).toBe(false);
+  expect(website.content.adultSignals).toBe(true);
+  expect(website.content.keywords).toEqual([]);
+  expect(store.getWebsiteContentRules()).toBeNull();
+});
+
+test('getWebsiteContentRules returns normalized rules only when both switches are on', () => {
+  store.setWebsiteDetectionTrigger({
+    enabled: true,
+    contentEnabled: true,
+    content: { sensitivity: 'high', keywords: [' Porn '] },
+  });
+  expect(store.getWebsiteContentRules()).toEqual({
+    adultSignals: true,
+    sensitivity: 'high',
+    keywords: [{ term: 'porn', weight: 'weak' }],
+    excludeWords: [],
+    allowlist: [],
+  });
+  store.setWebsiteDetectionTrigger({ enabled: false });
+  expect(store.getWebsiteContentRules()).toBeNull();
 });
 
 test('getWebsiteTargets returns [] when website-detection is missing', () => {
@@ -268,7 +308,7 @@ test('migrateTriggersSchema resets to defaults for object without idle/appDetect
   store.migrateTriggersSchema();
   const triggers = store.getTriggerConfig();
   expect(Array.isArray(triggers)).toBe(true);
-  expect(triggers.length).toBe(3);
+  expect(triggers.length).toBe(4);
   expect(triggers[0].id).toBe('idle');
   expect(triggers[1].id).toBe('app-detection');
   expect(triggers[2].id).toBe('website-detection');
@@ -279,13 +319,13 @@ test('migrateTriggersSchema resets to defaults for non-object shape', () => {
   store.migrateTriggersSchema();
   let triggers = store.getTriggerConfig();
   expect(Array.isArray(triggers)).toBe(true);
-  expect(triggers.length).toBe(3);
+  expect(triggers.length).toBe(4);
 
   setRawTriggers(null);
   store.migrateTriggersSchema();
   triggers = store.getTriggerConfig();
   expect(Array.isArray(triggers)).toBe(true);
-  expect(triggers.length).toBe(3);
+  expect(triggers.length).toBe(4);
 });
 
 test('getAllSettings returns object with all expected keys', () => {
@@ -391,4 +431,43 @@ test('getAllSettings includes break-the-loop keys', () => {
   expect(all).toHaveProperty('safeApp');
   expect(all).toHaveProperty('confirmationPhrase');
   expect(all).toHaveProperty('overrideLog');
+});
+
+test('startPause accepts only the allowed durations', () => {
+  const now = 1_000_000;
+  expect(store.PAUSE_OPTIONS_MIN).toEqual([5, 10, 15, 20, 30]);
+  expect(store.startPause(45, now)).toBeNull();
+  expect(store.startPause(0, now)).toBeNull();
+  expect(store.startPause('abc', now)).toBeNull();
+  expect(store.isMonitoringPaused(now)).toBe(false);
+  for (const mins of [5, 10, 15, 20, 30]) {
+    expect(store.startPause(mins, now)).toBe(now + mins * 60_000);
+  }
+});
+
+test('pause expires and is cleared on read', () => {
+  const now = 1_000_000;
+  store.startPause(5, now);
+  expect(store.isMonitoringPaused(now + 4 * 60_000)).toBe(true);
+  expect(store.isMonitoringPaused(now + 5 * 60_000)).toBe(false);
+  expect(lastInstance._data.pausedUntil).toBeNull();
+});
+
+test('a stored pause longer than 30 minutes is rejected', () => {
+  const now = Date.now();
+  lastInstance._data.pausedUntil = now + 2 * 60 * 60_000;
+  expect(store.getPausedUntil(now)).toBeNull();
+  expect(store.isMonitoringPaused(now)).toBe(false);
+});
+
+test('clearPause resumes monitoring immediately', () => {
+  const now = Date.now();
+  store.startPause(10, now);
+  store.clearPause();
+  expect(store.isMonitoringPaused(now)).toBe(false);
+});
+
+test('updateSettings cannot set a pause', () => {
+  store.updateSettings({ pausedUntil: Date.now() + 10 * 60_000 });
+  expect(store.isMonitoringPaused()).toBe(false);
 });

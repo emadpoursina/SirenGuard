@@ -9,6 +9,7 @@ const {
   ipcMain,
   nativeImage,
   shell,
+  powerMonitor,
 } = require('electron');
 const {
   getButtonPosition,
@@ -26,6 +27,10 @@ const {
   setReminder,
   setTriggerById,
   getTriggerById,
+  PAUSE_OPTIONS_MIN,
+  getPausedUntil,
+  startPause,
+  clearPause,
 } = require('./store');
 const lockOrchestration = require('./lock-orchestration');
 const idleTrigger = require('./idle-trigger');
@@ -34,6 +39,7 @@ const websiteDetectionTrigger = require('./website-detection-trigger');
 const websiteServer = require('./website-server');
 const frictionGate = require('./friction-gate');
 const reminderOverlay = require('./reminder-overlay');
+const extensionGuard = require('./extension-guard');
 
 const WINDOW_WIDTH = 64;
 const WINDOW_HEIGHT = 64;
@@ -46,11 +52,14 @@ const RUNNING_APPS_BUNDLE_QUERY =
   'tell application "System Events" to get bundle identifier of every process whose background only is false';
 
 const DEFAULT_BUTTON_POSITION = { x: 100, y: 100 };
+const PAUSE_TICK_MS = 30 * 1000;
 
 let tray = null;
 let floatingWindow = null;
 let settingsWindow = null;
 let jsDragActive = false;
+let pauseEndTimer = null;
+let pauseTickTimer = null;
 
 function createFloatingWindow() {
   const position = getButtonPosition();
@@ -193,6 +202,95 @@ function getLaunchAtLoginState() {
   }
 }
 
+function formatRemaining(until) {
+  const mins = Math.max(1, Math.ceil((until - Date.now()) / 60000));
+  return `${mins} min`;
+}
+
+function buildPauseMenuItems() {
+  const pausedUntil = getPausedUntil();
+  if (pausedUntil) {
+    return [
+      {
+        label: `Monitoring paused — resumes in ${formatRemaining(pausedUntil)}`,
+        enabled: false,
+      },
+      {
+        label: 'Resume Monitoring Now',
+        click: () => {
+          clearPause();
+          onPauseEnded();
+        },
+      },
+    ];
+  }
+  return [
+    {
+      label: 'Pause Monitoring',
+      submenu: PAUSE_OPTIONS_MIN.map((minutes) => ({
+        label: `${minutes} minutes`,
+        click: () => {
+          frictionGate.requestFriction('pause-monitoring', { minutes });
+        },
+      })),
+    },
+  ];
+}
+
+function refreshTray() {
+  if (!tray) return;
+  tray.setContextMenu(buildTrayMenu());
+  const pausedUntil = getPausedUntil();
+  tray.setTitle(pausedUntil ? `⏸ ${formatRemaining(pausedUntil)}` : '');
+}
+
+function clearPauseTimers() {
+  if (pauseEndTimer) {
+    clearTimeout(pauseEndTimer);
+    pauseEndTimer = null;
+  }
+  if (pauseTickTimer) {
+    clearInterval(pauseTickTimer);
+    pauseTickTimer = null;
+  }
+}
+
+function schedulePauseEnd() {
+  clearPauseTimers();
+  const pausedUntil = getPausedUntil();
+  if (!pausedUntil) {
+    return;
+  }
+  pauseEndTimer = setTimeout(() => {
+    pauseEndTimer = null;
+    onPauseEnded();
+  }, Math.max(0, pausedUntil - Date.now()) + 250);
+  pauseTickTimer = setInterval(refreshTray, PAUSE_TICK_MS);
+}
+
+function onPauseStarted() {
+  websiteDetectionTrigger.onPauseStarted();
+  // Drop any lock still in its cancel window; later phases cannot be cancelled.
+  lockOrchestration.cancel();
+  schedulePauseEnd();
+  refreshTray();
+  broadcastSettingsChanged();
+}
+
+function onPauseEnded() {
+  clearPauseTimers();
+  websiteDetectionTrigger.onPauseEnded();
+  extensionGuard.onPauseEnded();
+  refreshTray();
+  broadcastSettingsChanged();
+}
+
+function disableLaunchAtLogin() {
+  applyLaunchAtLogin(false);
+  refreshTray();
+  broadcastSettingsChanged();
+}
+
 function buildTrayMenu() {
   const launchAtLogin = getLaunchAtLoginState();
 
@@ -204,17 +302,25 @@ function buildTrayMenu() {
       },
     },
     { type: 'separator' },
+    ...buildPauseMenuItems(),
+    { type: 'separator' },
     {
       label: 'Launch at Login',
       type: 'checkbox',
       checked: launchAtLogin,
       enabled: app.isPackaged,
       click: (menuItem) => {
-        const applied = applyLaunchAtLogin(menuItem.checked);
+        if (!menuItem.checked) {
+          // Turning it off is an escape hatch, so it goes through the gate.
+          menuItem.checked = true;
+          frictionGate.requestFriction('disable-launch-at-login');
+          return;
+        }
+        const applied = applyLaunchAtLogin(true);
         if (!applied) {
           menuItem.checked = getLaunchAtLoginState();
         }
-        tray.setContextMenu(buildTrayMenu());
+        refreshTray();
         broadcastSettingsChanged();
       },
     },
@@ -325,7 +431,13 @@ function registerIpcHandlers() {
     return getAllSettings();
   });
 
-  ipcMain.handle('settings:set-launch-at-login', (_event, enabled) => {
+  ipcMain.handle('settings:set-launch-at-login', async (_event, enabled) => {
+    if (!enabled && app.isPackaged && getLaunchAtLoginState()) {
+      const confirmed = await frictionGate.requestFriction(
+        'disable-launch-at-login'
+      );
+      return { applied: confirmed, launchAtLogin: getLaunchAtLoginState() };
+    }
     const applied = applyLaunchAtLogin(Boolean(enabled));
     if (!applied && !app.isPackaged) {
       return { applied: false, launchAtLogin: getLaunchAtLogin() };
@@ -343,6 +455,10 @@ function registerIpcHandlers() {
       configPath: getStorePath(),
       isPackaged: app.isPackaged,
     };
+  });
+
+  ipcMain.handle('extension-guard:status', () => {
+    return extensionGuard.getStatus();
   });
 
   ipcMain.handle('settings:reveal-config', () => {
@@ -416,6 +532,9 @@ app.whenReady().then(() => {
       setTriggerById,
       getTriggerById,
       broadcastSettingsChanged,
+      startPause,
+      onPauseStarted,
+      disableLaunchAtLogin,
     });
   });
   registerIpcHandlers();
@@ -426,6 +545,13 @@ app.whenReady().then(() => {
   appDetectionTrigger.start();
   websiteDetectionTrigger.start();
   websiteServer.start();
+  websiteServer.setHeartbeatHandler(extensionGuard.recordHeartbeat);
+  extensionGuard.start();
+  powerMonitor.on('resume', () => extensionGuard.onSystemResume());
+  powerMonitor.on('unlock-screen', () => extensionGuard.onSystemResume());
+  // A pause that was running when the app last quit keeps its original end time.
+  schedulePauseEnd();
+  refreshTray();
 
   if (app.isPackaged && getLaunchAtLogin()) {
     applyLaunchAtLogin(true);
@@ -447,5 +573,7 @@ app.on('will-quit', () => {
   appDetectionTrigger.stop();
   websiteDetectionTrigger.stop();
   websiteServer.stop();
+  extensionGuard.stop();
+  clearPauseTimers();
   reminderOverlay.destroyReminderWindow();
 });

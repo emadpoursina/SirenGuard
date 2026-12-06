@@ -15,8 +15,11 @@ mock.module('../website-detection-trigger.js', () => ({
 
 let websiteTrigger = { targets: ['instagram.com', '*.youtube.com'] };
 
+let contentRules = null;
+
 mock.module('../store.js', () => ({
   getWebsiteDetectionTrigger: () => websiteTrigger,
+  getWebsiteContentRules: () => contentRules,
 }));
 
 const websiteServer = await import('../website-server.js');
@@ -87,6 +90,23 @@ test('GET /sites returns configured targets and listening port', async () => {
   expect(res.body.targets).toEqual(['instagram.com', '*.youtube.com']);
   expect(res.body.port).toBe(port);
   expect(res.headers['access-control-allow-origin']).toBe('*');
+  expect(res.body.content).toBeNull();
+});
+
+test('GET /sites includes content rules when page scanning is on', async () => {
+  contentRules = {
+    adultSignals: true,
+    sensitivity: 'medium',
+    keywords: [{ term: 'porn', weight: 'strong' }],
+    excludeWords: [],
+    allowlist: [],
+  };
+  try {
+    const res = await request('GET', '/sites');
+    expect(res.body.content).toEqual(contentRules);
+  } finally {
+    contentRules = null;
+  }
 });
 
 test('POST /site-match forwards to website-detection trigger', async () => {
@@ -128,4 +148,16 @@ test('OPTIONS returns CORS preflight response', async () => {
   const res = await request('OPTIONS', '/sites');
   expect(res.status).toBe(204);
   expect(res.headers['access-control-allow-methods']).toContain('POST');
+});
+
+test('POST /heartbeat forwards to the heartbeat handler', async () => {
+  const beats = [];
+  websiteServer.setHeartbeatHandler((info) => beats.push(info));
+  const res = await request('POST', '/heartbeat', {
+    incognitoAllowed: true,
+    browser: 'Google Chrome',
+  });
+  websiteServer.setHeartbeatHandler(null);
+  expect(res.status).toBe(200);
+  expect(beats).toEqual([{ incognitoAllowed: true, browser: 'Google Chrome' }]);
 });

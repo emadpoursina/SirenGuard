@@ -2,10 +2,16 @@ const fs = require('fs');
 const path = require('path');
 const Store = require('electron-store').default;
 const { websiteServerPort } = require('./config');
+const {
+  defaultContentRules,
+  normalizeContentRules,
+} = require('./siren-guard-extension/content-match');
 
 const RE_ENTRY_BLOCK_SEC = 5 * 60;
 const ESCALATION_WINDOW_SEC = 15 * 60;
 const MIN_WATCH_SEC = 10;
+const PAUSE_OPTIONS_MIN = [5, 10, 15, 20, 30];
+const MAX_PAUSE_MS = Math.max(...PAUSE_OPTIONS_MIN) * 60 * 1000;
 
 function defaultReminder() {
   return {
@@ -20,6 +26,16 @@ function defaultSafeApp() {
   return {
     name: null,
     bundleId: null,
+  };
+}
+
+function defaultExtensionGuardTrigger() {
+  return {
+    id: 'extension-guard',
+    name: 'Extension-guard',
+    enabled: false,
+    graceSec: 90,
+    browsers: [{ name: 'Google Chrome', bundleId: 'com.google.Chrome' }],
   };
 }
 
@@ -44,7 +60,10 @@ function defaultTriggersArray() {
       enabled: false,
       delaySec: 10,
       targets: [],
+      contentEnabled: false,
+      content: defaultContentRules(),
     },
+    defaultExtensionGuardTrigger(),
   ];
 }
 
@@ -61,6 +80,7 @@ const store = new Store({
     safeApp: defaultSafeApp(),
     confirmationPhrase: '',
     overrideLog: [],
+    pausedUntil: null,
   },
 });
 
@@ -183,6 +203,19 @@ function setWebsiteTargets(targets) {
   setTriggerById('website-detection', { targets });
 }
 
+// Content rules for the page-content trigger, or null when it is off.
+function getWebsiteContentRules() {
+  const trigger = getWebsiteDetectionTrigger();
+  if (!trigger || !trigger.enabled || !trigger.contentEnabled) {
+    return null;
+  }
+  return normalizeContentRules(trigger.content);
+}
+
+function getExtensionGuardTrigger() {
+  return getTriggerById('extension-guard');
+}
+
 function getWebsiteServerPort() {
   const port = Number(websiteServerPort);
   return Number.isFinite(port) && port > 0 ? port : null;
@@ -232,6 +265,37 @@ function getOverrideLog() {
   return Array.isArray(log) ? log : [];
 }
 
+function getPausedUntil(now = Date.now()) {
+  const value = store.get('pausedUntil');
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return null;
+  }
+  // Expired, or further out than any allowed pause (hand-edited config): drop it.
+  if (value <= now || value - now > MAX_PAUSE_MS) {
+    store.set('pausedUntil', null);
+    return null;
+  }
+  return value;
+}
+
+function isMonitoringPaused(now = Date.now()) {
+  return getPausedUntil(now) !== null;
+}
+
+function startPause(minutes, now = Date.now()) {
+  const mins = Number(minutes);
+  if (!PAUSE_OPTIONS_MIN.includes(mins)) {
+    return null;
+  }
+  const until = now + mins * 60 * 1000;
+  store.set('pausedUntil', until);
+  return until;
+}
+
+function clearPause() {
+  store.set('pausedUntil', null);
+}
+
 function appendOverrideLog(entry) {
   if (!entry || typeof entry !== 'object' || !entry.kind) {
     return;
@@ -272,6 +336,7 @@ function getAllSettings() {
     safeApp: getSafeApp(),
     confirmationPhrase: getConfirmationPhrase(),
     overrideLog: getOverrideLog(),
+    pausedUntil: getPausedUntil(),
   };
 }
 
@@ -344,17 +409,35 @@ function migrateTriggersSchema() {
   const current = store.get('triggers');
 
   if (Array.isArray(current)) {
-    if (!current.some((t) => t.id === 'website-detection')) {
-      store.set('triggers', [
-        ...current,
-        {
-          id: 'website-detection',
-          name: 'Website-detection',
-          enabled: false,
-          delaySec: 10,
-          targets: [],
-        },
-      ]);
+    const next = [...current];
+    if (!next.some((t) => t.id === 'website-detection')) {
+      next.push({
+        id: 'website-detection',
+        name: 'Website-detection',
+        enabled: false,
+        delaySec: 10,
+        targets: [],
+        contentEnabled: false,
+        content: defaultContentRules(),
+      });
+    }
+    const website = next.find((t) => t.id === 'website-detection');
+    const contentMissing =
+      typeof website.contentEnabled !== 'boolean' ||
+      !website.content ||
+      typeof website.content !== 'object';
+    if (contentMissing) {
+      next[next.indexOf(website)] = {
+        ...website,
+        contentEnabled: Boolean(website.contentEnabled),
+        content: normalizeContentRules(website.content),
+      };
+    }
+    if (!next.some((t) => t.id === 'extension-guard')) {
+      next.push(defaultExtensionGuardTrigger());
+    }
+    if (next.length !== current.length || contentMissing) {
+      store.set('triggers', next);
     }
     return;
   }
@@ -397,8 +480,16 @@ module.exports = {
   RE_ENTRY_BLOCK_SEC,
   ESCALATION_WINDOW_SEC,
   MIN_WATCH_SEC,
+  PAUSE_OPTIONS_MIN,
+  MAX_PAUSE_MS,
+  getPausedUntil,
+  isMonitoringPaused,
+  startPause,
+  clearPause,
   defaultReminder,
   defaultSafeApp,
+  defaultExtensionGuardTrigger,
+  getExtensionGuardTrigger,
   getButtonPosition,
   setButtonPosition,
   getLaunchAtLogin,
@@ -425,6 +516,7 @@ module.exports = {
   setWebsiteDetectionTrigger,
   getWebsiteTargets,
   setWebsiteTargets,
+  getWebsiteContentRules,
   getWebsiteServerPort,
   getReminder,
   setReminder,

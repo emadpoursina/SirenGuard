@@ -9,6 +9,7 @@ let websiteTriggerConfig = {
 };
 
 let trigger;
+let paused = false;
 
 function applyMocks() {
   mock.module('../lock-orchestration.js', () => ({
@@ -27,6 +28,7 @@ function applyMocks() {
 
   mock.module('../store.js', () => ({
     getWebsiteDetectionTrigger: () => websiteTriggerConfig,
+    isMonitoringPaused: () => paused,
     RE_ENTRY_BLOCK_SEC: 300,
   }));
 }
@@ -45,6 +47,7 @@ beforeEach(async () => {
   lockCalls.armed = false;
   lockCalls.suppress = false;
   lockCalls.context = null;
+  paused = false;
   websiteTriggerConfig = {
     enabled: true,
     delaySec: 0.05,
@@ -135,4 +138,50 @@ test('match context carries the matched target', async () => {
     hostname: 'youtube.com',
     target: 'youtube.com/shorts',
   });
+});
+
+test('does not arm while monitoring is paused', async () => {
+  paused = true;
+  trigger.onSiteMatch('example.com', 'https://example.com', 'example.com');
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(lockCalls.arm).toBe(0);
+});
+
+test('arms after the pause ends when still on the flagged site', async () => {
+  paused = true;
+  trigger.onSiteMatch('example.com', 'https://example.com', 'example.com');
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(lockCalls.arm).toBe(0);
+
+  paused = false;
+  trigger.onPauseEnded();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(lockCalls.arm).toBe(1);
+  expect(lockCalls.context?.target).toBe('example.com');
+});
+
+test('does not arm after the pause when the site was left during it', async () => {
+  paused = true;
+  trigger.onSiteMatch('example.com', 'https://example.com', 'example.com');
+  trigger.onSiteLeave();
+  paused = false;
+  trigger.onPauseEnded();
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(lockCalls.arm).toBe(0);
+});
+
+test('starting a pause stops a pending arm and replays the site afterwards', async () => {
+  websiteTriggerConfig.delaySec = 0.1;
+  trigger.onSiteMatch('example.com', 'https://example.com', 'example.com');
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  paused = true;
+  trigger.onPauseStarted();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(lockCalls.arm).toBe(0);
+
+  paused = false;
+  trigger.onPauseEnded();
+  await new Promise((resolve) => setTimeout(resolve, 150));
+  expect(lockCalls.arm).toBe(1);
+  expect(lockCalls.context?.target).toBe('example.com');
 });

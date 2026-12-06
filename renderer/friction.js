@@ -5,6 +5,7 @@ const confirmBtn = document.getElementById('confirm-btn');
 const cancelBtn = document.getElementById('cancel-btn');
 const errorEl = document.getElementById('error');
 const subtitleEl = document.getElementById('subtitle');
+const titleEl = document.getElementById('title');
 
 let remaining = 30;
 let phraseRequired = true;
@@ -23,6 +24,9 @@ window.frictionGate.onInit((payload) => {
   remaining = payload.countdownSec || 30;
   phraseRequired = payload.phraseRequired !== false;
   expectedPhrase = payload.confirmationPhrase || '';
+  if (payload.title) {
+    titleEl.textContent = payload.title;
+  }
   countdownEl.textContent = String(remaining);
 
   if (!phraseRequired) {
