@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const Store = require('electron-store').default;
 const { websiteServerPort } = require('./config');
 const {
@@ -12,6 +13,8 @@ const ESCALATION_WINDOW_SEC = 15 * 60;
 const MIN_WATCH_SEC = 10;
 const PAUSE_OPTIONS_MIN = [5, 10, 15, 20, 30];
 const MAX_PAUSE_MS = Math.max(...PAUSE_OPTIONS_MIN) * 60 * 1000;
+const PAIRING_LAN_PORT_DEFAULT = 45118;
+const PAIRING_SECRET_RE = /^[0-9a-f]{32}$/;
 
 function defaultReminder() {
   return {
@@ -81,6 +84,10 @@ const store = new Store({
     confirmationPhrase: '',
     overrideLog: [],
     pausedUntil: null,
+    pairingLanEnabled: false,
+    pairingSecret: '',
+    pairingLanPort: PAIRING_LAN_PORT_DEFAULT,
+    flaggedAndroidApps: [],
   },
 });
 
@@ -260,6 +267,120 @@ function setConfirmationPhrase(phrase) {
   store.set('confirmationPhrase', typeof phrase === 'string' ? phrase : '');
 }
 
+function generatePairingSecret() {
+  return crypto.randomBytes(16).toString('hex');
+}
+
+function getPairingLanEnabled() {
+  return Boolean(store.get('pairingLanEnabled'));
+}
+
+function ensurePairingSecret() {
+  const current = store.get('pairingSecret');
+  if (typeof current === 'string' && PAIRING_SECRET_RE.test(current)) {
+    return current;
+  }
+  const next = generatePairingSecret();
+  store.set('pairingSecret', next);
+  return next;
+}
+
+function setPairingLanEnabled(enabled) {
+  store.set('pairingLanEnabled', Boolean(enabled));
+  if (enabled) {
+    ensurePairingSecret();
+  }
+}
+
+function getPairingSecret() {
+  const value = store.get('pairingSecret');
+  return typeof value === 'string' && PAIRING_SECRET_RE.test(value) ? value : '';
+}
+
+function setPairingSecret(value) {
+  if (typeof value !== 'string' || !PAIRING_SECRET_RE.test(value)) {
+    return;
+  }
+  store.set('pairingSecret', value);
+}
+
+function regeneratePairingSecret() {
+  const next = generatePairingSecret();
+  store.set('pairingSecret', next);
+  return next;
+}
+
+function getPairingLanPort() {
+  const port = Number(store.get('pairingLanPort'));
+  const websitePort = getWebsiteServerPort();
+  // The LAN listen must never collide with the extension loopback port, even
+  // if someone moved the loopback server onto the default pairing port.
+  const fallback =
+    websitePort === PAIRING_LAN_PORT_DEFAULT
+      ? PAIRING_LAN_PORT_DEFAULT + 1
+      : PAIRING_LAN_PORT_DEFAULT;
+  if (
+    !Number.isInteger(port) ||
+    port <= 0 ||
+    port > 65535 ||
+    port === websitePort
+  ) {
+    return fallback;
+  }
+  return port;
+}
+
+function setPairingLanPort(value) {
+  const port = Number(value);
+  const websitePort = getWebsiteServerPort();
+  if (
+    !Number.isInteger(port) ||
+    port <= 0 ||
+    port > 65535 ||
+    port === websitePort
+  ) {
+    return;
+  }
+  store.set('pairingLanPort', port);
+}
+
+function normalizeAndroidApps(apps) {
+  if (!Array.isArray(apps)) {
+    return [];
+  }
+  const seen = new Set();
+  const result = [];
+  for (const entry of apps) {
+    if (!entry || typeof entry !== 'object') {
+      continue;
+    }
+    const packageName =
+      typeof entry.packageName === 'string' ? entry.packageName.trim() : '';
+    if (!packageName || seen.has(packageName)) {
+      continue;
+    }
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(packageName)) {
+      continue;
+    }
+    seen.add(packageName);
+    const displayName =
+      typeof entry.displayName === 'string' ? entry.displayName.trim() : '';
+    result.push({
+      displayName: displayName || packageName,
+      packageName,
+    });
+  }
+  return result;
+}
+
+function getFlaggedAndroidApps() {
+  return normalizeAndroidApps(store.get('flaggedAndroidApps'));
+}
+
+function setFlaggedAndroidApps(apps) {
+  store.set('flaggedAndroidApps', normalizeAndroidApps(apps));
+}
+
 function getOverrideLog() {
   const log = store.get('overrideLog');
   return Array.isArray(log) ? log : [];
@@ -337,6 +458,10 @@ function getAllSettings() {
     confirmationPhrase: getConfirmationPhrase(),
     overrideLog: getOverrideLog(),
     pausedUntil: getPausedUntil(),
+    pairingLanEnabled: getPairingLanEnabled(),
+    pairingSecret: getPairingSecret(),
+    pairingLanPort: getPairingLanPort(),
+    flaggedAndroidApps: getFlaggedAndroidApps(),
   };
 }
 
@@ -394,6 +519,15 @@ function updateSettings(partial) {
   }
   if (partial.overrideLog !== undefined && Array.isArray(partial.overrideLog)) {
     store.set('overrideLog', partial.overrideLog);
+  }
+  if (partial.pairingLanEnabled !== undefined) {
+    setPairingLanEnabled(partial.pairingLanEnabled);
+  }
+  if (partial.pairingLanPort !== undefined) {
+    setPairingLanPort(partial.pairingLanPort);
+  }
+  if (partial.flaggedAndroidApps !== undefined) {
+    setFlaggedAndroidApps(partial.flaggedAndroidApps);
   }
 }
 
@@ -482,6 +616,18 @@ module.exports = {
   MIN_WATCH_SEC,
   PAUSE_OPTIONS_MIN,
   MAX_PAUSE_MS,
+  PAIRING_LAN_PORT_DEFAULT,
+  generatePairingSecret,
+  getPairingLanEnabled,
+  setPairingLanEnabled,
+  ensurePairingSecret,
+  getPairingSecret,
+  setPairingSecret,
+  regeneratePairingSecret,
+  getPairingLanPort,
+  setPairingLanPort,
+  getFlaggedAndroidApps,
+  setFlaggedAndroidApps,
   getPausedUntil,
   isMonitoringPaused,
   startPause,

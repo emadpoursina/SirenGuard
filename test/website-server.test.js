@@ -23,6 +23,7 @@ mock.module('../store.js', () => ({
 }));
 
 const websiteServer = await import('../website-server.js');
+const pairingServer = await import('../pairing-server.js');
 
 let port = 0;
 
@@ -76,6 +77,19 @@ beforeEach(async () => {
 afterEach(() => {
   websiteServer.stop();
   mock.restore();
+});
+
+test('pairing stop leaves website-server listening', () => {
+  pairingServer.stop();
+  const address = websiteServer.getAddress();
+  expect(address).not.toBeNull();
+  expect(address.address).toBe('127.0.0.1');
+});
+
+test('website-server binds only to loopback', () => {
+  const address = websiteServer.getAddress();
+  expect(address.address).toBe(websiteServer.LOOPBACK);
+  expect(address.address).toBe('127.0.0.1');
 });
 
 test('GET /health returns ok', async () => {

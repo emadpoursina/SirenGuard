@@ -288,6 +288,10 @@ function stop() {
   server = null;
 }
 
+function getAddress() {
+  return server ? server.address() : null;
+}
+
 function requestCloseTab(hostname, target) {
   if (
     (hostname && typeof hostname === 'string') ||
@@ -306,6 +310,7 @@ module.exports = {
   start,
   stop,
   requestCloseTab,
+  getAddress,
   LOOPBACK,
   resolvePort,
 };

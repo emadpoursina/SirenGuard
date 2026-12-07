@@ -5,6 +5,9 @@ contextBridge.exposeInMainWorld('sirenGuardSettings', {
   updateSettings: (partial) => ipcRenderer.invoke('settings:update', partial),
   resetButtonPosition: () => ipcRenderer.invoke('button:reset-position'),
   resetSettings: () => ipcRenderer.invoke('settings:reset'),
+  regeneratePairingSecret: () =>
+    ipcRenderer.invoke('settings:regenerate-pairing-secret'),
+  getPairingNetworkInfo: () => ipcRenderer.invoke('pairing:network-info'),
   setLaunchAtLogin: (enabled) => ipcRenderer.invoke('settings:set-launch-at-login', enabled),
   getMeta: () => ipcRenderer.invoke('settings:get-meta'),
   revealConfig: () => ipcRenderer.invoke('settings:reveal-config'),

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Siren Guard Companion</string>
+    <string name="accessibility_label">Siren Guard Chrome URL watch</string>
+    <string name="accessibility_description">Reads the current Google Chrome address so the companion can interrupt flagged sites. Other browsers and apps are ignored.</string>
+    <string name="monitor_notification_title">Siren Guard monitoring is on</string>
+    <string name="monitor_notification_text">Watching flagged apps and Chrome sites. Not a lock-device control.</string>
+    <string name="monitor_channel_name">Monitoring</string>
+</resources>

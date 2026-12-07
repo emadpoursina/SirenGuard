@@ -69,3 +69,31 @@ bun install
 ```bash
 bun start
 ```
+
+## Android companion
+
+The sideloadable companion lives in `android/` and pulls the Mac's flagged
+Android apps, website patterns, delays and reminder copy over the home LAN.
+After a successful pull it keeps working offline from the last snapshot.
+
+- On the Mac: Settings → General → **Android LAN pairing**. Turn it on, then
+  enter the shown Mac IPv4 address, port **45118**, and the 32-character code
+  on the phone.
+- The browser extension is unchanged: it still talks only to the local
+  service at `127.0.0.1:45117`. The LAN pairing listen is a separate server
+  and rejects every request without the bearer pairing code.
+- Android apps are a separate list from macOS bundle IDs: Settings → Triggers
+  → **Flagged Android apps** takes a display name and an Android package name
+  (`com.google.android.youtube`).
+
+Build and sideload the debug APK:
+
+```bash
+cd android
+./gradlew :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+Grant Usage Access (app detection), Accessibility (Chrome-only URL detection)
+and display over other apps (reminder overlay) on the phone's status screen.
+No Device Admin, no Play Store, no cloud, and no Firefox support in v1.

@@ -61,6 +61,22 @@ function initTriggersSection() {
           <button id="add-manual" type="button">Add</button>
         </div>
       </div>
+      <div class="flagged" id="android-apps-block">
+        <div class="flagged-head">
+          <span class="field-label">Flagged Android apps</span>
+          <span id="android-apps-count" class="muted">0</span>
+        </div>
+        <ul id="android-apps-list" class="flagged-list"></ul>
+        <div class="add-row">
+          <input id="android-app-name" type="text" placeholder="Display name" />
+          <input id="android-app-package" type="text" placeholder="Package (com.example.app)" />
+          <button id="android-app-add" type="button">Add</button>
+        </div>
+        <p class="muted">
+          Used only by the Android companion. Enter Android package names, not
+          macOS bundle IDs.
+        </p>
+      </div>
     </div>
 
     <div class="trigger-row" id="website-trigger-row">
@@ -209,6 +225,11 @@ function initTriggersSection() {
   const manualName = document.getElementById('manual-name');
   const manualBundle = document.getElementById('manual-bundle');
   const addManualBtn = document.getElementById('add-manual');
+  const androidAppsList = document.getElementById('android-apps-list');
+  const androidAppsCount = document.getElementById('android-apps-count');
+  const androidAppName = document.getElementById('android-app-name');
+  const androidAppPackage = document.getElementById('android-app-package');
+  const androidAppAdd = document.getElementById('android-app-add');
   const websiteEnabled = document.getElementById('website-enabled');
   const websiteDelay = document.getElementById('website-delay');
   const websiteTargetsList = document.getElementById('website-targets-list');
@@ -225,6 +246,7 @@ function initTriggersSection() {
   const guardStatus = document.getElementById('guard-status');
 
   let flaggedApps = [];
+  let androidApps = [];
   let websiteTargets = [];
   let contentKeywords = [];
   let contentExcludeWords = [];
@@ -272,6 +294,50 @@ function initTriggersSection() {
       flaggedList.appendChild(li);
     });
     flaggedCount.textContent = String(flaggedApps.length);
+  }
+
+  function renderAndroidApps() {
+    androidAppsList.innerHTML = '';
+    androidApps.forEach((app, index) => {
+      const li = document.createElement('li');
+
+      const label = document.createElement('div');
+      label.className = 'app-label';
+
+      const nameSpan = document.createElement('span');
+      nameSpan.className = 'app-name';
+      nameSpan.textContent = app.displayName || app.packageName;
+
+      const packageSpan = document.createElement('span');
+      packageSpan.className = 'app-bundle';
+      packageSpan.textContent = app.packageName;
+
+      label.appendChild(nameSpan);
+      label.appendChild(packageSpan);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.textContent = 'Remove';
+      removeBtn.addEventListener('click', async () => {
+        androidApps.splice(index, 1);
+        renderAndroidApps();
+        await persistAndroidApps();
+      });
+
+      li.appendChild(label);
+      li.appendChild(removeBtn);
+      androidAppsList.appendChild(li);
+    });
+    androidAppsCount.textContent = String(androidApps.length);
+  }
+
+  async function persistAndroidApps() {
+    await window.dashboard.updateSettings({
+      flaggedAndroidApps: androidApps.map((app) => ({
+        displayName: app.displayName || app.packageName,
+        packageName: app.packageName,
+      })),
+    });
   }
 
   function renderWebsiteTargets() {
@@ -492,6 +558,13 @@ function initTriggersSection() {
         }))
       : [];
     renderFlagged();
+    androidApps = Array.isArray(settings.flaggedAndroidApps)
+      ? settings.flaggedAndroidApps.map((app) => ({
+          displayName: String(app.displayName || app.packageName || ''),
+          packageName: String(app.packageName || ''),
+        }))
+      : [];
+    renderAndroidApps();
     websiteEnabled.checked = Boolean(websiteDetection.enabled);
     websiteDelay.value =
       websiteDetection.delaySec != null ? websiteDetection.delaySec : 10;
@@ -693,6 +766,25 @@ function initTriggersSection() {
     manualName.value = '';
     manualBundle.value = '';
     await persistTriggers();
+  });
+
+  androidAppAdd.addEventListener('click', async () => {
+    const displayName = androidAppName.value.trim();
+    const packageName = androidAppPackage.value.trim();
+    if (!/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(packageName)) {
+      return;
+    }
+    if (androidApps.some((app) => app.packageName === packageName)) {
+      return;
+    }
+    androidApps.push({
+      displayName: displayName || packageName,
+      packageName,
+    });
+    androidAppName.value = '';
+    androidAppPackage.value = '';
+    renderAndroidApps();
+    await persistAndroidApps();
   });
 
   websiteAddDomainBtn.addEventListener('click', async () => {
