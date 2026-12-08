@@ -15,7 +15,8 @@ Flagged websites accept a hostname, an optional subdomain wildcard, and an optio
 ## Pausing monitoring
 
 Tray → **Pause Monitoring** → 5 / 10 / 15 / 20 / 30 minutes. It needs the
-confirmation phrase (Settings → Reminder), like Quit.
+confirmation phrase (Settings → Reminder), like Quit. The wait before you can
+confirm is one second per minute of pause (5 minutes → 5s, 30 minutes → 30s).
 
 ## Page-content scanning
 
