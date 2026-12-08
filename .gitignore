@@ -5,6 +5,13 @@ out/
 scratch/
 config.js
 siren-guard-extension/config.js
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.kotlin/
+specs/*/evidence.md
+specs/*/evidence/
 # Personal AiNative symlinks (machine-local)
 .cursor/rules/personal
 .cursor/*.log

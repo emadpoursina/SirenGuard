@@ -471,3 +471,76 @@ test('updateSettings cannot set a pause', () => {
   store.updateSettings({ pausedUntil: Date.now() + 10 * 60_000 });
   expect(store.isMonitoringPaused()).toBe(false);
 });
+
+test('pairing defaults are off, on port 45118, with no Android apps', () => {
+  expect(store.getPairingLanEnabled()).toBe(false);
+  expect(store.getPairingSecret()).toBe('');
+  expect(store.getPairingLanPort()).toBe(45118);
+  expect(store.getPairingLanPort()).not.toBe(store.getWebsiteServerPort());
+  expect(store.getFlaggedAndroidApps()).toEqual([]);
+  const all = store.getAllSettings();
+  expect(all.pairingLanEnabled).toBe(false);
+  expect(all.pairingLanPort).toBe(45118);
+  expect(Array.isArray(all.flaggedAndroidApps)).toBe(true);
+});
+
+test('enabling LAN pairing generates a 32-hex secret', () => {
+  store.setPairingLanEnabled(true);
+  expect(store.getPairingLanEnabled()).toBe(true);
+  expect(store.getPairingSecret()).toMatch(/^[0-9a-f]{32}$/);
+});
+
+test('regeneratePairingSecret replaces the previous 32-hex value', () => {
+  store.setPairingLanEnabled(true);
+  const first = store.getPairingSecret();
+  const second = store.regeneratePairingSecret();
+  expect(second).toMatch(/^[0-9a-f]{32}$/);
+  expect(second).not.toBe(first);
+  expect(store.getPairingSecret()).toBe(second);
+  expect(store.getPairingLanEnabled()).toBe(true);
+});
+
+test('setPairingLanPort refuses the extension loopback port', () => {
+  store.setPairingLanPort(store.getWebsiteServerPort());
+  expect(store.getPairingLanPort()).toBe(45118);
+  store.setPairingLanPort(46000);
+  expect(store.getPairingLanPort()).toBe(46000);
+});
+
+test('flaggedAndroidApps keeps only package identities and dedupes', () => {
+  store.setFlaggedAndroidApps([
+    { displayName: 'YouTube', packageName: 'com.google.android.youtube' },
+    { name: 'Safari', bundleId: 'com.apple.Safari' },
+    { displayName: 'YouTube duplicate', packageName: 'com.google.android.youtube' },
+    { displayName: '', packageName: 'com.reddit.frontpage' },
+    { displayName: 'Bad', packageName: 'not a package' },
+  ]);
+  const apps = store.getFlaggedAndroidApps();
+  expect(apps.length).toBe(2);
+  expect(apps[0]).toEqual({
+    displayName: 'YouTube',
+    packageName: 'com.google.android.youtube',
+  });
+  expect(apps[1]).toEqual({
+    displayName: 'com.reddit.frontpage',
+    packageName: 'com.reddit.frontpage',
+  });
+  expect(JSON.stringify(apps)).not.toContain('bundleId');
+  expect(JSON.stringify(apps)).not.toContain('com.apple.Safari');
+});
+
+test('updateSettings persists pairing and Android app fields', () => {
+  store.updateSettings({
+    pairingLanEnabled: true,
+    pairingLanPort: 46001,
+    flaggedAndroidApps: [
+      { displayName: 'TikTok', packageName: 'com.zhiliaoapp.musically' },
+    ],
+  });
+  expect(store.getPairingLanEnabled()).toBe(true);
+  expect(store.getPairingSecret()).toMatch(/^[0-9a-f]{32}$/);
+  expect(store.getPairingLanPort()).toBe(46001);
+  expect(store.getFlaggedAndroidApps()).toEqual([
+    { displayName: 'TikTok', packageName: 'com.zhiliaoapp.musically' },
+  ]);
+});

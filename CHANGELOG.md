@@ -5,6 +5,9 @@
 - Pause Monitoring friction wait scales with the pause: one second per minute, capped at 30s. Quit and other gates stay at 30s.
 
 ### Added
+- Android companion (Kotlin, sideload only) under `android/`: pairs with the Mac by LAN IP/hostname + 32-character code, keeps the last snapshot offline, detects flagged Android packages through Usage Access and Chrome URLs through Accessibility, then shows the reminder overlay, sends Home and starts a five-minute re-entry block. Pause (5/10/15/20/30 minutes) and Quit use the snapshot confirmation phrase plus the 30-second countdown. No Device Admin, cloud, Firefox or Play Store.
+- Mac Android LAN pairing: Settings → General shows/regenerates the pairing code, toggles the separate LAN listen and lists IPv4 hints. The listen defaults to port **45118** and requires `Authorization: Bearer <pairingSecret>`; the browser extension keeps using the loopback service at `127.0.0.1:45117`.
+- Settings → Triggers → Flagged Android apps stores Android package identities separately from macOS bundle IDs. `bun test` covers the pairing server 401/200 contract and the loopback regression; Android JVM tests cover hostname-match parity, delay-then-fire and the five-minute block clock cap.
 - Page-content scanning for the Website-detection trigger (off by default). The extension scores each page against your keywords and locks when it matches; the page text stays in the browser. To limit false matches, one keyword is never enough (at least two different strong keywords plus a score threshold), body keywords count only when repeated 3+ times, keywords are whole-word, title/description/h1 hits count double, exclude words lower the score, and allowlisted sites are skipped. Adult-content self-labels (RTA label, `rating="adult"` meta) match on their own. Turning scanning off goes through the friction gate.
 - Browser extension: content script on all http(s) pages. Reload open tabs after updating the extension.
 
