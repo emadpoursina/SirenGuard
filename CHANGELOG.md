@@ -5,6 +5,7 @@
 - Pause Monitoring friction wait scales with the pause: one second per minute, capped at 30s. Quit and other gates stay at 30s.
 
 ### Added
+- Spec Kit enrollment (`specify init` with Pi integration) so `/speckit-orchestrate` can run in this repo.
 - Page-content scanning for the Website-detection trigger (off by default). The extension scores each page against your keywords and locks when it matches; the page text stays in the browser. To limit false matches, one keyword is never enough (at least two different strong keywords plus a score threshold), body keywords count only when repeated 3+ times, keywords are whole-word, title/description/h1 hits count double, exclude words lower the score, and allowlisted sites are skipped. Adult-content self-labels (RTA label, `rating="adult"` meta) match on their own. Turning scanning off goes through the friction gate.
 - Browser extension: content script on all http(s) pages. Reload open tabs after updating the extension.
 
