@@ -1,5 +1,4 @@
 const { exec: defaultExec } = require('child_process');
-const lockOrchestration = require('./lock-orchestration');
 const { getSafeApp } = require('./store');
 
 function escapeAppleScriptString(value) {
@@ -35,12 +34,14 @@ function activateSafeApp(safeApp, execFn = defaultExec) {
   });
 }
 
-async function executeIdleConsequence(execFn = defaultExec) {
-  const safeApp = getSafeApp();
+async function executeIdleConsequence(
+  execFn = defaultExec,
+  getSafeAppFn = getSafeApp,
+) {
+  const safeApp = getSafeAppFn();
   if (safeApp?.name || safeApp?.bundleId) {
     await activateSafeApp(safeApp, execFn);
   }
-  lockOrchestration.lockScreen();
 }
 
 module.exports = {

@@ -12,6 +12,12 @@ Flagged websites accept a hostname, an optional subdomain wildcard, and an optio
 - `*youtube.com/shorts` — only Shorts on youtube.com and its subdomains
 - `youtube.com/shorts*` — wildcard path match
 
+## After a trigger
+
+Reminder overlay, then the consequence, then the Mac locks. A website match
+quits Google Chrome (not just the tab). Flagged apps and sites stay blocked
+for 15 minutes; opening them again during that window skips the cancel delay.
+
 ## Pausing monitoring
 
 Tray → **Pause Monitoring** → 5 / 10 / 15 / 20 / 30 minutes. It needs the

@@ -362,7 +362,7 @@ test('default reminder and safeApp shapes match break-the-loop spec', () => {
 });
 
 test('duration constants export fixed defaults in seconds', () => {
-  expect(store.RE_ENTRY_BLOCK_SEC).toBe(300);
+  expect(store.RE_ENTRY_BLOCK_SEC).toBe(900);
   expect(store.ESCALATION_WINDOW_SEC).toBe(900);
   expect(store.MIN_WATCH_SEC).toBe(10);
 });

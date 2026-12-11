@@ -96,9 +96,6 @@ async function runConsequence(triggerKind, context) {
     await executeIdleConsequence();
     return;
   }
-  if (triggerKind === 'manual') {
-    module.exports.lockScreen();
-  }
 }
 
 function finishFlow() {
@@ -138,6 +135,7 @@ async function startAutomaticPipeline(token) {
     return;
   }
 
+  module.exports.lockScreen();
   finishFlow();
 }
 

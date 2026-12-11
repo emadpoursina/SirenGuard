@@ -1,7 +1,12 @@
 # Changelog
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-11
 ### Changed
+- After every trigger, the Mac locks once the reminder and consequence finish.
+- Website triggers quit Google Chrome instead of closing only the matched tab.
+- Re-entry block after a fall is 15 minutes (was 5).
 - Pause Monitoring friction wait scales with the pause: one second per minute, capped at 30s. Quit and other gates stay at 30s.
 - Graceful quit is blocked (Cmd+Q, Dock Quit, tray Quit). Pause Monitoring is the intended break. Force Quit or a terminal kill still stops the process.
 

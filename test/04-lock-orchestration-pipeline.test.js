@@ -21,6 +21,7 @@ function createStoreMock() {
 }
 
 let lock;
+let lockCount = 0;
 
 beforeEach(async () => {
   mock.restore();
@@ -57,6 +58,7 @@ beforeEach(async () => {
 
   overlayShows.length = 0;
   consequences.length = 0;
+  lockCount = 0;
   delete require.cache[lockPath];
   require.cache[storePath] = {
     id: storePath,
@@ -65,7 +67,9 @@ beforeEach(async () => {
     exports: createStoreMock(),
   };
   lock = require('../lock-orchestration.js');
-  lock.lockScreen = () => {};
+  lock.lockScreen = () => {
+    lockCount += 1;
+  };
   lock.cancel();
   lock.resetEscalationForTests();
 });
@@ -79,6 +83,7 @@ test('manual arm shows reminder then locks screen', async () => {
   expect(lock.isArmed()).toBe(true);
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });
 
@@ -90,6 +95,7 @@ test('automatic arm shows reminder then completes pipeline', async () => {
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
   expect(consequences[0]).toEqual({ kind: 'website', hostname: 'example.com' });
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });
 
@@ -128,6 +134,7 @@ test('cancel works during automatic cancel window', async () => {
   await new Promise((resolve) => setTimeout(resolve, 30));
   expect(overlayShows.length).toBe(0);
   expect(consequences.length).toBe(0);
+  expect(lockCount).toBe(0);
 });
 
 test('manual arm stays armed until cancel before timeout elapses', () => {
@@ -142,6 +149,7 @@ test('suppressCancel on automatic trigger completes pipeline', async () => {
   expect(lock.isArmed()).toBe(false);
   expect(overlayShows.length).toBe(1);
   expect(consequences[0]).toEqual({ kind: 'website', hostname: 'x.com' });
+  expect(lockCount).toBe(1);
 });
 
 
@@ -151,5 +159,6 @@ test('extension-guard arm quits the browser without a re-entry block', async () 
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(overlayShows.length).toBe(1);
   expect(consequences).toEqual([{ kind: 'quit', app: browser }]);
+  expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
 });

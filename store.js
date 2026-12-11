@@ -7,7 +7,7 @@ const {
   normalizeContentRules,
 } = require('./siren-guard-extension/content-match');
 
-const RE_ENTRY_BLOCK_SEC = 5 * 60;
+const RE_ENTRY_BLOCK_SEC = 15 * 60;
 const ESCALATION_WINDOW_SEC = 15 * 60;
 const MIN_WATCH_SEC = 10;
 const PAUSE_OPTIONS_MIN = [5, 10, 15, 20, 30];
