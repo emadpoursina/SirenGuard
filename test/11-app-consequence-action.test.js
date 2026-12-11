@@ -37,3 +37,26 @@ test('executeAppConsequence registers a re-entry block', async () => {
 test('isAppBlocked returns false for unknown app', () => {
   expect(action.isAppBlocked({ name: 'Notes' })).toBe(false);
 });
+
+test('quitApp force-quits without AppleScript Automation', async () => {
+  const execFn = (cmd, cb) => {
+    execCalls.push(cmd);
+    cb(null, '');
+  };
+  await action.quitApp(
+    { name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+    execFn,
+  );
+  expect(
+    execCalls.some(
+      (cmd) =>
+        cmd.includes('lsappinfo kill') && cmd.includes('com.google.Chrome'),
+    ),
+  ).toBe(true);
+  expect(
+    execCalls.some(
+      (cmd) => cmd.includes('killall -9') && cmd.includes('Google Chrome'),
+    ),
+  ).toBe(true);
+  expect(execCalls.some((cmd) => cmd.includes('osascript'))).toBe(false);
+});

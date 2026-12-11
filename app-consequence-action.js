@@ -5,17 +5,10 @@ const {
   appIdentityKey,
 } = require('./re-entry-block');
 
-const QUIT_GRACE_MS = 1500;
 const blockRegistry = createReEntryBlockRegistry(RE_ENTRY_BLOCK_SEC);
 
-function escapeAppleScriptString(value) {
-  return String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-}
-
-function sleep(ms) {
-  return new Promise((resolve) => {
-    setTimeout(resolve, ms);
-  });
+function shellQuote(value) {
+  return JSON.stringify(String(value));
 }
 
 function runExec(execFn, command) {
@@ -26,58 +19,30 @@ function runExec(execFn, command) {
   });
 }
 
-function isProcessRunning(bundleId, execFn = defaultExec) {
-  if (!bundleId) {
-    return Promise.resolve(false);
-  }
-  const script = `tell application "System Events" to exists (processes where bundle identifier is "${escapeAppleScriptString(bundleId)}")`;
-  return new Promise((resolve) => {
-    execFn(`osascript -e '${script}'`, (err, stdout) => {
-      if (err) {
-        resolve(false);
-        return;
-      }
-      resolve(String(stdout).trim().toLowerCase() === 'true');
-    });
-  });
-}
-
 async function quitApp(app, execFn = defaultExec) {
   if (!app?.name && !app?.bundleId) {
     return;
   }
 
+  const commands = [];
+  if (app.bundleId) {
+    commands.push(
+      `lsappinfo kill -hard -childapps -coalition -launchdjobs ${shellQuote(app.bundleId)}`,
+    );
+  }
   if (app.name) {
-    const script = `tell application "${escapeAppleScriptString(app.name)}" to quit`;
-    const ok = await runExec(execFn, `osascript -e '${script}'`);
-    if (!ok) {
-      console.error('siren-guard: app quit failed', app.name);
-    }
+    commands.push(
+      `lsappinfo kill -hard -childapps ${shellQuote(app.name)}`,
+    );
+    commands.push(`killall -9 ${shellQuote(app.name)}`);
   }
 
-  await sleep(QUIT_GRACE_MS);
-
-  if (app.bundleId) {
-    const stillRunning = await isProcessRunning(app.bundleId, execFn);
-    if (stillRunning) {
-      const pidScript = `tell application "System Events" to unix id of first process whose bundle identifier is "${escapeAppleScriptString(app.bundleId)}"`;
-      await new Promise((resolve) => {
-        execFn(`osascript -e '${pidScript}'`, (err, stdout) => {
-          const pid = Number.parseInt(String(stdout).trim(), 10);
-          if (!err && Number.isFinite(pid) && pid > 0) {
-            execFn(`kill -9 ${pid}`, (killErr) => {
-              if (killErr) {
-                console.error('siren-guard: app kill failed', app.bundleId);
-              }
-              resolve();
-            });
-            return;
-          }
-          console.error('siren-guard: app kill failed', app.bundleId);
-          resolve();
-        });
-      });
-    }
+  const results = [];
+  for (const command of commands) {
+    results.push(await runExec(execFn, command));
+  }
+  if (results.length > 0 && results.every((ok) => !ok)) {
+    console.error('siren-guard: app quit failed', app.name || app.bundleId);
   }
 }
 

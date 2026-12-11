@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-11
+### Fixed
+- Website triggers close the matched Chrome tab before quitting Chrome, so the tab is gone and session restore cannot bring it back.
+- Chrome (and other flagged apps) are force-quit with `lsappinfo`/`killall` instead of AppleScript, which needs Automation permission the reminder overlay was covering.
+- The Mac locks the session (loginwindow) instead of starting a screensaver that mouse movement dismisses.
+
+## [0.3.2] - 2026-12-11
+### Changed
+- Browser extension talks to the desktop app at `http://127.0.0.1:45217` instead of a Caddy `*.localhost` hostname.
+
 ## [0.3.1] - 2026-12-11
 ### Fixed
 - Quit and re-entry block start when the trigger fires, not after Continue on the reminder.

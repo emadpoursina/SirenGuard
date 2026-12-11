@@ -58,6 +58,7 @@ beforeEach(async () => {
   }));
   mock.module('child_process', () => ({
     exec: (_cmd, cb) => cb(null),
+    execFile: (_file, _args, cb) => cb(null),
   }));
 
   overlayShows.length = 0;
@@ -189,4 +190,28 @@ test('extension-guard arm quits the browser without a re-entry block', async () 
   expect(consequences).toEqual([{ kind: 'quit', app: browser }]);
   expect(lockCount).toBe(1);
   expect(lock.isArmed()).toBe(false);
+});
+
+test('runLock uses SACLockScreenImmediate instead of the screensaver', () => {
+  const calls = [];
+  lock.runLock(
+    (file, args, cb) => {
+      calls.push({ type: 'execFile', file, args });
+      cb(null);
+    },
+    (cmd, cb) => {
+      calls.push({ type: 'exec', cmd });
+      cb(null);
+    },
+  );
+  expect(calls).toEqual([
+    {
+      type: 'execFile',
+      file: '/usr/bin/python3',
+      args: [
+        '-c',
+        "import ctypes; ctypes.CDLL('/System/Library/PrivateFrameworks/login.framework/login').SACLockScreenImmediate()",
+      ],
+    },
+  ]);
 });
