@@ -2,6 +2,7 @@ import { test, expect, mock, beforeEach, afterEach } from 'bun:test';
 
 const overlayShows = [];
 const consequences = [];
+let overlayGate = null;
 const storePath = require.resolve('../store.js');
 const lockPath = require.resolve('../lock-orchestration.js');
 
@@ -28,6 +29,9 @@ beforeEach(async () => {
   mock.module('../reminder-overlay.js', () => ({
     show: async (payload) => {
       overlayShows.push(payload);
+      if (overlayGate) {
+        await overlayGate;
+      }
     },
   }));
   mock.module('../app-consequence-action.js', () => ({
@@ -58,6 +62,7 @@ beforeEach(async () => {
 
   overlayShows.length = 0;
   consequences.length = 0;
+  overlayGate = null;
   lockCount = 0;
   delete require.cache[lockPath];
   require.cache[storePath] = {
@@ -152,6 +157,29 @@ test('suppressCancel on automatic trigger completes pipeline', async () => {
   expect(lockCount).toBe(1);
 });
 
+
+test('consequence runs before reminder continue', async () => {
+  let releaseOverlay;
+  overlayGate = new Promise((resolve) => {
+    releaseOverlay = resolve;
+  });
+
+  lock.arm({
+    triggerKind: 'website',
+    suppressCancel: true,
+    context: { hostname: 'x.com' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(consequences[0]).toEqual({ kind: 'website', hostname: 'x.com' });
+  expect(overlayShows.length).toBe(1);
+  expect(lockCount).toBe(0);
+  expect(lock.isArmed()).toBe(true);
+
+  releaseOverlay();
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(lockCount).toBe(1);
+  expect(lock.isArmed()).toBe(false);
+});
 
 test('extension-guard arm quits the browser without a re-entry block', async () => {
   const browser = { name: 'Google Chrome', bundleId: 'com.google.Chrome' };

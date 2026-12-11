@@ -113,6 +113,16 @@ async function startAutomaticPipeline(token) {
     return;
   }
 
+  const triggerKind = currentTriggerKind;
+  const context = currentContext;
+
+  phase = 'action';
+  const consequencePromise = runConsequence(triggerKind, context).catch(
+    (err) => {
+      console.error('siren-guard: consequence action failed', err.message);
+    },
+  );
+
   phase = 'reminder';
   try {
     await reminderOverlay.show(buildReminderPayload());
@@ -120,16 +130,11 @@ async function startAutomaticPipeline(token) {
     console.error('siren-guard: reminder overlay failed', err.message);
   }
 
-  if (token !== runToken || phase !== 'reminder') {
+  if (token !== runToken) {
     return;
   }
 
-  phase = 'action';
-  try {
-    await runConsequence(currentTriggerKind, currentContext);
-  } catch (err) {
-    console.error('siren-guard: consequence action failed', err.message);
-  }
+  await consequencePromise;
 
   if (token !== runToken) {
     return;

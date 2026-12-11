@@ -14,9 +14,10 @@ Flagged websites accept a hostname, an optional subdomain wildcard, and an optio
 
 ## After a trigger
 
-Reminder overlay, then the consequence, then the Mac locks. A website match
-quits Google Chrome (not just the tab). Flagged apps and sites stay blocked
-for 15 minutes; opening them again during that window skips the cancel delay.
+The consequence (quit Chrome / quit the app / re-entry block) starts as soon
+as the lock pipeline starts. The reminder overlay still waits for Continue
+before the Mac locks. Flagged apps and sites stay blocked for 15 minutes;
+opening them again during that window skips the cancel delay.
 
 ## Pausing monitoring
 

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-11
+### Fixed
+- Quit and re-entry block start when the trigger fires, not after Continue on the reminder.
+
 ## [0.3.0] - 2026-12-11
 ### Changed
 - After every trigger, the Mac locks once the reminder and consequence finish.
