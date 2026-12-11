@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-11
+### Fixed
+- Website triggers quit the browser the extension reports (Brave, Chrome, Edge, and others), instead of a hardcoded Chrome/Brave list.
+
+## [0.3.4] - 2026-12-11
+### Fixed
+- Website triggers also quit Brave Browser, not only Google Chrome.
+
 ## [0.3.3] - 2026-12-11
 ### Fixed
 - Website triggers close the matched Chrome tab before quitting Chrome, so the tab is gone and session restore cannot bring it back.

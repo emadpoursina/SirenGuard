@@ -5,8 +5,8 @@ const siteMatchCalls = [];
 const siteLeaveCalls = [];
 
 mock.module('../website-detection-trigger.js', () => ({
-  onSiteMatch: (hostname, url, target) => {
-    siteMatchCalls.push({ hostname, url, target });
+  onSiteMatch: (hostname, url, target, browser) => {
+    siteMatchCalls.push({ hostname, url, target, browser });
   },
   onSiteLeave: () => {
     siteLeaveCalls.push(true);
@@ -131,6 +131,17 @@ test('POST /site-match forwards the matched target pattern', async () => {
   expect(res.status).toBe(200);
   expect(siteMatchCalls.length).toBe(1);
   expect(siteMatchCalls[0].target).toBe('youtube.com/shorts');
+});
+
+test('POST /site-match forwards the browser brand from the extension', async () => {
+  const res = await request('POST', '/site-match', {
+    hostname: 'youtube.com',
+    url: 'https://youtube.com/',
+    browser: 'Brave',
+    timestamp: Date.now(),
+  });
+  expect(res.status).toBe(200);
+  expect(siteMatchCalls[0].browser).toBe('Brave');
 });
 
 test('POST /site-match rejects missing hostname', async () => {

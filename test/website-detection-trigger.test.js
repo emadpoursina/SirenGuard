@@ -140,6 +140,17 @@ test('match context carries the matched target', async () => {
   });
 });
 
+test('match context carries the browser reported by the extension', async () => {
+  trigger.onSiteMatch(
+    'youtube.com',
+    'https://youtube.com/shorts/abc',
+    'youtube.com/shorts',
+    'Brave'
+  );
+  await new Promise((resolve) => setTimeout(resolve, 80));
+  expect(lockCalls.context.browser).toBe('Brave');
+});
+
 test('does not arm while monitoring is paused', async () => {
   paused = true;
   trigger.onSiteMatch('example.com', 'https://example.com', 'example.com');

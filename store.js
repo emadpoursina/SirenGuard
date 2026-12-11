@@ -35,7 +35,10 @@ function defaultExtensionGuardTrigger() {
     name: 'Extension-guard',
     enabled: false,
     graceSec: 90,
-    browsers: [{ name: 'Google Chrome', bundleId: 'com.google.Chrome' }],
+    browsers: [
+      { name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+      { name: 'Brave Browser', bundleId: 'com.brave.Browser' },
+    ],
   };
 }
 

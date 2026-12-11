@@ -109,7 +109,9 @@ async function runConsequence(triggerKind, context) {
     return;
   }
   if (triggerKind === 'website') {
-    await executeWebsiteConsequence(context?.hostname, context?.target);
+    await executeWebsiteConsequence(context?.hostname, context?.target, {
+      browser: context?.browser,
+    });
     return;
   }
   if (triggerKind === 'extension-guard') {

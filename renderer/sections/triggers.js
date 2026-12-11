@@ -185,7 +185,7 @@ function initTriggersSection() {
         </label>
         <div class="trigger-meta">
           <span class="trigger-name">Extension guard</span>
-          <span class="muted">Quit Google Chrome when the Siren Guard extension stops checking in (disabled, removed, or not allowed in Incognito)</span>
+          <span class="muted">Quit Chrome or Brave when the Siren Guard extension stops checking in (disabled, removed, or not allowed in Incognito)</span>
         </div>
       </div>
       <div class="field">

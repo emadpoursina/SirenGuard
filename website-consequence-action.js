@@ -2,10 +2,20 @@ const { normalizeWebsiteTarget } = require('./siren-guard-extension/hostname-mat
 const { getExtensionGuardTrigger } = require('./store');
 const { quitApp } = require('./app-consequence-action');
 
-const FALLBACK_BROWSER = {
-  name: 'Google Chrome',
-  bundleId: 'com.google.Chrome',
-};
+const KNOWN_BROWSERS = [
+  { name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+  { name: 'Brave Browser', bundleId: 'com.brave.Browser' },
+];
+const BROWSER_APPS = [
+  { match: /brave/i, name: 'Brave Browser', bundleId: 'com.brave.Browser' },
+  { match: /microsoft edge|^edge$/i, name: 'Microsoft Edge', bundleId: 'com.microsoft.Edgemac' },
+  { match: /opera/i, name: 'Opera', bundleId: 'com.operasoftware.Opera' },
+  { match: /vivaldi/i, name: 'Vivaldi', bundleId: 'com.vivaldi.Vivaldi' },
+  { match: /^arc$/i, name: 'Arc', bundleId: 'company.thebrowser.Browser' },
+  { match: /google chrome/i, name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+  { match: /^chrome$/i, name: 'Google Chrome', bundleId: 'com.google.Chrome' },
+  { match: /chromium/i, name: 'Chromium', bundleId: 'org.chromium.Chromium' },
+];
 const CLOSE_TAB_GRACE_MS = 500;
 
 function sleep(ms) {
@@ -14,12 +24,33 @@ function sleep(ms) {
   });
 }
 
-function browsersToQuit() {
-  const browsers = getExtensionGuardTrigger()?.browsers;
-  if (Array.isArray(browsers) && browsers.length > 0) {
-    return browsers;
+function mergeBrowsers(configured) {
+  const list = Array.isArray(configured) ? configured.filter(Boolean) : [];
+  for (const known of KNOWN_BROWSERS) {
+    if (!list.some((app) => app.bundleId === known.bundleId)) {
+      list.push(known);
+    }
   }
-  return [FALLBACK_BROWSER];
+  return list;
+}
+
+function browsersToQuit() {
+  return mergeBrowsers(getExtensionGuardTrigger()?.browsers);
+}
+
+function resolveBrowserApp(brand) {
+  if (!brand || typeof brand !== 'string') {
+    return null;
+  }
+  const trimmed = brand.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const known = BROWSER_APPS.find((entry) => entry.match.test(trimmed));
+  if (known) {
+    return { name: known.name, bundleId: known.bundleId };
+  }
+  return { name: trimmed, bundleId: null };
 }
 
 async function executeWebsiteConsequence(hostname, target, deps = {}) {
@@ -36,7 +67,8 @@ async function executeWebsiteConsequence(hostname, target, deps = {}) {
     ((host, tgt) => require('./website-server').requestCloseTab(host, tgt));
   const wait = deps.sleep || sleep;
   const quit = deps.quitApp || quitApp;
-  const browsers = deps.browsers || browsersToQuit();
+  const reported = resolveBrowserApp(deps.browser);
+  const browsers = deps.browsers || (reported ? [reported] : browsersToQuit());
   const closeWaitMs =
     Number.isFinite(deps.closeTabWaitMs) && deps.closeTabWaitMs >= 0
       ? deps.closeTabWaitMs
@@ -58,4 +90,7 @@ async function executeWebsiteConsequence(hostname, target, deps = {}) {
 
 module.exports = {
   executeWebsiteConsequence,
+  mergeBrowsers,
+  resolveBrowserApp,
+  KNOWN_BROWSERS,
 };

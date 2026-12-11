@@ -143,10 +143,13 @@ async function handleRequest(req, res) {
       const matchUrl = typeof body.url === 'string' ? body.url : '';
       const target =
         typeof body.target === 'string' ? body.target.trim() : '';
+      const browser =
+        typeof body.browser === 'string' ? body.browser.trim().slice(0, 64) : '';
       websiteDetectionTrigger.onSiteMatch(
         hostname,
         matchUrl,
-        target || undefined
+        target || undefined,
+        browser || undefined
       );
       sendJson(res, 200, { ok: true });
       return;

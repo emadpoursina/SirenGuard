@@ -232,6 +232,7 @@ async function sendMatch(hostname, url, target) {
     hostname,
     url,
     target: target || undefined,
+    browser: browserName(),
     timestamp: Date.now(),
   });
 }

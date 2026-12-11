@@ -43,10 +43,13 @@ beforeEach(async () => {
     },
   }));
   mock.module('../website-consequence-action.js', () => ({
-    executeWebsiteConsequence: async (hostname, target) => {
+    executeWebsiteConsequence: async (hostname, target, deps) => {
       const entry = { kind: 'website', hostname };
       if (target !== undefined) {
         entry.target = target;
+      }
+      if (deps?.browser) {
+        entry.browser = deps.browser;
       }
       consequences.push(entry);
     },
@@ -117,6 +120,15 @@ test('website consequence receives the matched path target', async () => {
     target: 'youtube.com/shorts',
   });
   expect(lock.isArmed()).toBe(false);
+});
+
+test('website consequence receives the browser reported by the extension', async () => {
+  lock.arm({
+    triggerKind: 'website',
+    context: { hostname: 'youtube.com', browser: 'Brave' },
+  });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(consequences[0].browser).toBe('Brave');
 });
 
 test('escalated automatic arm skips cancel window but still shows reminder', async () => {

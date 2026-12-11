@@ -45,6 +45,7 @@ let matchedSinceMs = null;
 let matchedHostname = null;
 let matchedTarget = null;
 let matchedUrl = null;
+let matchedBrowser = null;
 let armDelayTimer = null;
 // Site the browser reported while monitoring was paused. The extension only
 // reports changes, so we replay it when the pause ends.
@@ -69,6 +70,7 @@ function resetMatchState() {
   matchedHostname = null;
   matchedTarget = null;
   matchedUrl = null;
+  matchedBrowser = null;
   clearArmDelayTimer();
 }
 
@@ -83,20 +85,25 @@ function scheduleArm(delaySec) {
     ) {
       lockOrchestration.arm({
         triggerKind: 'website',
-        context: {
-          hostname: matchedHostname,
-          target: matchedTarget,
-        },
+        context: websiteContext(matchedHostname, matchedTarget, matchedBrowser),
       });
       weArmed = true;
     }
   }, delaySec * 1000);
 }
 
-function onSiteMatch(hostname, url, target) {
+function websiteContext(hostname, target, browser) {
+  const context = { hostname, target };
+  if (browser) {
+    context.browser = browser;
+  }
+  return context;
+}
+
+function onSiteMatch(hostname, url, target, browser) {
   const config = getWebsiteDetectionTrigger();
   if (isMonitoringPaused()) {
-    pausedSite = { hostname, url, target };
+    pausedSite = { hostname, url, target, browser };
     resetMatchState();
     cancelArmedState();
     return;
@@ -115,7 +122,7 @@ function onSiteMatch(hostname, url, target) {
       lockOrchestration.arm({
         suppressCancel: true,
         triggerKind: 'website',
-        context: { hostname, target: blockedTarget },
+        context: websiteContext(hostname, blockedTarget, browser),
       });
       weArmed = true;
     }
@@ -131,6 +138,7 @@ function onSiteMatch(hostname, url, target) {
     matchedHostname = hostname;
     matchedTarget = target;
     matchedUrl = url;
+    matchedBrowser = browser;
     matchedSinceMs = Date.now();
     scheduleArm(delaySec);
     return;
@@ -139,6 +147,7 @@ function onSiteMatch(hostname, url, target) {
   matchedHostname = hostname;
   matchedTarget = target;
   matchedUrl = url;
+  matchedBrowser = browser;
 }
 
 function onSiteLeave() {
@@ -150,7 +159,12 @@ function onSiteLeave() {
 function onPauseStarted() {
   // Stop a pending arm and remember the open site so it re-triggers later.
   if (matchedSinceMs !== null && matchedHostname) {
-    pausedSite = { hostname: matchedHostname, url: matchedUrl, target: matchedTarget };
+    pausedSite = {
+      hostname: matchedHostname,
+      url: matchedUrl,
+      target: matchedTarget,
+      browser: matchedBrowser,
+    };
   }
   resetMatchState();
   cancelArmedState();
@@ -160,9 +174,9 @@ function onPauseEnded() {
   if (!pausedSite || isMonitoringPaused()) {
     return;
   }
-  const { hostname, url, target } = pausedSite;
+  const { hostname, url, target, browser } = pausedSite;
   pausedSite = null;
-  onSiteMatch(hostname, url, target);
+  onSiteMatch(hostname, url, target, browser);
 }
 
 function start() {

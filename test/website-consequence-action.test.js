@@ -1,7 +1,12 @@
 import { test, expect } from 'bun:test';
-import { executeWebsiteConsequence } from '../website-consequence-action.js';
+import {
+  executeWebsiteConsequence,
+  mergeBrowsers,
+  resolveBrowserApp,
+} from '../website-consequence-action.js';
 
 const chrome = { name: 'Google Chrome', bundleId: 'com.google.Chrome' };
+const brave = { name: 'Brave Browser', bundleId: 'com.brave.Browser' };
 
 function harness() {
   const quitCalls = [];
@@ -64,4 +69,27 @@ test('requests close-tab before quitting the browser', async () => {
   };
   await executeWebsiteConsequence('youtube.com', undefined, deps);
   expect(order).toEqual(['block', 'close', 'wait', 'quit']);
+});
+
+test('mergeBrowsers always includes Brave even when the store only has Chrome', () => {
+  expect(mergeBrowsers([chrome])).toEqual([chrome, brave]);
+});
+
+test('resolveBrowserApp maps extension brand names to macOS apps', () => {
+  expect(resolveBrowserApp('Brave')).toEqual(brave);
+  expect(resolveBrowserApp('Google Chrome')).toEqual(chrome);
+});
+
+test('quits the browser reported by the extension', async () => {
+  const quitCalls = [];
+  await executeWebsiteConsequence('youtube.com', undefined, {
+    quitApp: async (app) => {
+      quitCalls.push(app);
+    },
+    registerSiteBlock: () => {},
+    requestCloseTab: () => {},
+    closeTabWaitMs: 0,
+    browser: 'Brave',
+  });
+  expect(quitCalls).toEqual([brave]);
 });
