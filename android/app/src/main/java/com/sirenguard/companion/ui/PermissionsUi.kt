@@ -1,11 +1,14 @@
 package com.sirenguard.companion.ui
 
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.net.Uri
 import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -89,12 +92,25 @@ object PermissionsUi {
         container.addView(row)
     }
 
+    /**
+     * AccessibilityManager reflects the live bound-service list; the secure
+     * setting string can lag behind on some OEM builds (Samsung showed
+     * "Required" while the service was bound). The secure string stays as a fallback.
+     */
     private fun isAccessibilityEnabled(activity: Activity): Boolean {
+        val component = ComponentName(activity, ChromeAccessibilityService::class.java)
+        val manager = activity.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+        val boundByManager = manager?.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+            ?.any { info ->
+                val serviceInfo = info.resolveInfo?.serviceInfo ?: return@any false
+                serviceInfo.packageName == component.packageName && serviceInfo.name == component.className
+            } == true
+        if (boundByManager) return true
+
         val enabled = Settings.Secure.getString(
             activity.contentResolver,
             Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
         ) ?: return false
-        val component = ComponentName(activity, ChromeAccessibilityService::class.java)
         val flat = component.flattenToString()
         val short = component.flattenToShortString()
         return enabled.split(':').any {

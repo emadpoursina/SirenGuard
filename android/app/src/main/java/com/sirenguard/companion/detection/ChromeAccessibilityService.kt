@@ -36,7 +36,7 @@ class ChromeAccessibilityService : AccessibilityService() {
             return
         }
         // A hidden or empty address must never reuse the previous URL.
-        currentUrl = readUrl()
+        currentUrl = readChromeUrl()
         MonitorRuntime.onChromeUrl(currentUrl)
     }
 
@@ -57,22 +57,61 @@ class ChromeAccessibilityService : AccessibilityService() {
     fun goHome(): Boolean = performGlobalAction(GLOBAL_ACTION_HOME)
 
     private fun evaluateActiveWindow() {
-        val root = rootInActiveWindow
-        val packageName = root?.packageName?.toString()
-        if (packageName != CHROME_PACKAGE) {
-            currentUrl = null
-            MonitorRuntime.onChromeUrl(null)
-            return
-        }
-        val url = readUrl(root)
+        val url = readChromeUrl()
         currentUrl = url
         MonitorRuntime.onChromeUrl(url)
     }
 
-    private fun readUrl(root: AccessibilityNodeInfo? = rootInActiveWindow): String? {
-        val activeRoot = root ?: return null
+    /**
+     * Chrome's omnibox often lives in a separate toolbar window, so
+     * rootInActiveWindow (the page content) misses url_bar. Walk every Chrome
+     * window, but only when Chrome is the foreground app.
+     */
+    private fun readChromeUrl(): String? {
+        val roots = chromeRootsIfForeground()
+        try {
+            for (root in roots) {
+                readUrl(root)?.let { return it }
+            }
+            return null
+        } finally {
+            roots.forEach { it.recycle() }
+        }
+    }
+
+    private fun chromeRootsIfForeground(): List<AccessibilityNodeInfo> {
+        val roots = mutableListOf<AccessibilityNodeInfo>()
+        var foreground = false
+
+        val active = rootInActiveWindow
+        if (active != null && active.packageName?.toString() == CHROME_PACKAGE) {
+            foreground = true
+            roots += active
+        } else {
+            active?.recycle()
+        }
+
+        for (window in windows.orEmpty()) {
+            val root = window.root
+            val isChrome = root?.packageName?.toString() == CHROME_PACKAGE
+            if (root != null && isChrome) {
+                if (window.isActive) foreground = true
+                roots += root
+            } else {
+                root?.recycle()
+            }
+        }
+
+        if (!foreground) {
+            roots.forEach { it.recycle() }
+            return emptyList()
+        }
+        return roots
+    }
+
+    private fun readUrl(root: AccessibilityNodeInfo): String? {
         for (id in URL_VIEW_IDS) {
-            val nodes = activeRoot.findAccessibilityNodeInfosByViewId(id) ?: continue
+            val nodes = root.findAccessibilityNodeInfosByViewId(id) ?: continue
             for (node in nodes) {
                 if (!node.isVisibleToUser) continue
                 val text = node.text?.toString()?.trim()

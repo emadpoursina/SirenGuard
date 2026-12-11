@@ -109,23 +109,26 @@ class ReminderOverlay(private val context: Context) {
         return try {
             windowManager.addView(container, params)
             root = container
-            // A video unlocks Skip on its completion callback. An image, a
-            // missing file or a broken clip has no end event, so the watch
-            // window is timed instead.
-            if (!waitsForClipEnd(reminder.mediaKind, mediaView != null)) {
-                val runnable = Runnable {
-                    if (!finished) {
-                        skip.isEnabled = true
-                    }
-                }
-                enableSkip = runnable
-                handler.postDelayed(runnable, minWatchMs(reminder.minWatchSec))
-            }
+            // Timed Skip for stills and missing clips. Videos keep the same
+            // timer as a safety net: overlay VideoView on some OEMs never
+            // fires onCompletion, so waiting only for the clip would trap Skip.
+            scheduleSkipUnlock(skip, minWatchMs(reminder.minWatchSec))
             true
         } catch (_: Exception) {
             completion = null
             false
         }
+    }
+
+    private fun scheduleSkipUnlock(skip: Button, delayMs: Long) {
+        enableSkip?.let { handler.removeCallbacks(it) }
+        val runnable = Runnable {
+            if (!finished) {
+                skip.isEnabled = true
+            }
+        }
+        enableSkip = runnable
+        handler.postDelayed(runnable, delayMs)
     }
 
     /** Removes the overlay without running the completion callback. */
@@ -205,6 +208,15 @@ class ReminderOverlay(private val context: Context) {
         /** Never zero: an invalid `minWatchSec` falls back to one second. */
         fun minWatchMs(minWatchSec: Int): Long {
             return minWatchSec.coerceAtLeast(1) * 1000L
+        }
+
+        /** Clip duration when known; otherwise the min-watch window. */
+        fun skipUnlockDelayMs(minWatchSec: Int, clipDurationMs: Int): Long {
+            val minMs = minWatchMs(minWatchSec)
+            if (clipDurationMs <= 0) {
+                return minMs
+            }
+            return maxOf(minMs, clipDurationMs.toLong())
         }
     }
 }

@@ -1,6 +1,8 @@
 package com.sirenguard.companion.detection
 
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import com.sirenguard.companion.consequence.ConsequenceController
 import com.sirenguard.companion.consequence.ReminderOverlay
@@ -131,9 +133,30 @@ object MonitorRuntime {
 
     private fun completeEpisode() {
         val now = System.currentTimeMillis()
-        val homeIssued = ChromeAccessibilityService.instance?.goHome() ?: false
+        val homeIssued = goHome()
         // completeEpisode() also cancels the live timers, so the next visit
         // after the five-minute block waits the full delay again.
         consequence.completeEpisode(now, homeIssued)
+    }
+
+    /**
+     * Accessibility GLOBAL_ACTION_HOME first (spec). If it reports failure, or
+     * the service is not bound, fall back to the launcher Home intent so the
+     * flagged app is still left in front.
+     */
+    private fun goHome(): Boolean {
+        val accessibilityHome = ChromeAccessibilityService.instance?.goHome() ?: false
+        if (accessibilityHome) return true
+        val context = appContext ?: return false
+        val intent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return try {
+            context.startActivity(intent)
+            true
+        } catch (error: ActivityNotFoundException) {
+            false
+        }
     }
 }

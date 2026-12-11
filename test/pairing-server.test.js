@@ -146,6 +146,7 @@ test('buildSnapshot keeps only Android packages, string targets and safe delays'
     getFlaggedAndroidApps: () => [
       { displayName: 'YouTube', packageName: 'com.google.android.youtube' },
       { name: 'Safari', bundleId: 'com.apple.Safari' },
+      { name: 'Keep', packageName: 'com.google.android.keep' },
       { displayName: 'YouTube duplicate', packageName: 'com.google.android.youtube' },
     ],
     getReminder: () => ({
@@ -161,6 +162,7 @@ test('buildSnapshot keeps only Android packages, string targets and safe delays'
   expect(snapshot.schemaVersion).toBe(1);
   expect(snapshot.androidApps).toEqual([
     { displayName: 'YouTube', packageName: 'com.google.android.youtube' },
+    { displayName: 'Keep', packageName: 'com.google.android.keep' },
   ]);
   expect(snapshot.websiteTargets).toEqual(['youtube.com/shorts']);
   expect(snapshot.appDetectionEnabled).toBe(true);

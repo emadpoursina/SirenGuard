@@ -529,6 +529,15 @@ test('flaggedAndroidApps keeps only package identities and dedupes', () => {
   expect(JSON.stringify(apps)).not.toContain('com.apple.Safari');
 });
 
+test('flaggedAndroidApps accepts name as a displayName alias', () => {
+  store.setFlaggedAndroidApps([
+    { name: 'YouTube', packageName: 'com.google.android.youtube' },
+  ]);
+  expect(store.getFlaggedAndroidApps()).toEqual([
+    { displayName: 'YouTube', packageName: 'com.google.android.youtube' },
+  ]);
+});
+
 test('updateSettings persists pairing and Android app fields', () => {
   store.updateSettings({
     pairingLanEnabled: true,

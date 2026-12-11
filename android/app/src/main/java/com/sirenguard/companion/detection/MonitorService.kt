@@ -99,6 +99,9 @@ class MonitorService : Service() {
         private const val NOTIFICATION_ID = 45118
 
         fun start(context: Context) {
+            // Set the flag before the service binds so the status screen
+            // does not still say "off" after Start monitoring.
+            MonitorRuntime.startMonitoring(context)
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, MonitorService::class.java),

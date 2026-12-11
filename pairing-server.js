@@ -79,7 +79,11 @@ function normalizeAndroidApps(apps) {
     }
     seen.add(packageName);
     const displayName =
-      typeof entry.displayName === 'string' ? entry.displayName.trim() : '';
+      typeof entry.displayName === 'string'
+        ? entry.displayName.trim()
+        : typeof entry.name === 'string'
+          ? entry.name.trim()
+          : '';
     result.push({ displayName: displayName || packageName, packageName });
   }
   return result;

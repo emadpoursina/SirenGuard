@@ -39,4 +39,15 @@ class ReminderSkipGateTest {
         assertTrue(ReminderOverlay.minWatchMs(-5) > 0L)
         assertEquals(1000L, ReminderOverlay.minWatchMs(0))
     }
+
+    @Test
+    fun `unknown or invalid clip duration falls back to minWatchSec`() {
+        assertEquals(10_000L, ReminderOverlay.skipUnlockDelayMs(10, 0))
+        assertEquals(10_000L, ReminderOverlay.skipUnlockDelayMs(10, -1))
+    }
+
+    @Test
+    fun `a longer clip waits for its duration not only minWatchSec`() {
+        assertEquals(45_000L, ReminderOverlay.skipUnlockDelayMs(10, 45_000))
+    }
 }
