@@ -57,6 +57,7 @@ function showFrictionWindow(action) {
     minimizable: false,
     maximizable: false,
     alwaysOnTop: true,
+    skipTaskbar: true,
     frame: false,
     show: false,
     webPreferences: {
@@ -156,6 +157,8 @@ function requestFriction(kind, payload = {}) {
 async function executeFrictionAction(action, helpers = {}) {
   if (action.kind === 'quit') {
     const { app } = require('electron');
+    const { allowQuit } = require('./quit-guard');
+    allowQuit();
     app.quit();
     return;
   }

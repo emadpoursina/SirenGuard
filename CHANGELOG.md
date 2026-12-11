@@ -3,6 +3,7 @@
 ## [Unreleased]
 ### Changed
 - Pause Monitoring friction wait scales with the pause: one second per minute, capped at 30s. Quit and other gates stay at 30s.
+- Graceful quit is blocked (Cmd+Q, Dock Quit, tray Quit). Pause Monitoring is the intended break. Force Quit or a terminal kill still stops the process.
 
 ### Added
 - Spec Kit enrollment (`specify init` with Pi integration) so `/speckit-orchestrate` can run in this repo.
